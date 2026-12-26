@@ -10,6 +10,8 @@
   },
   "keywords": ["chrome-extension", "privacy", "redact", "pii", "streaming", "email-hiding"],
   "scripts": {
-    "test": "node --test --test-isolation=none test/extension.test.mjs"
+    "check": "node scripts/check.mjs",
+    "test": "node --test --test-isolation=none test/extension.test.mjs",
+    "pack": "node scripts/pack.mjs"
   }
 }
