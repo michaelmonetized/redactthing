@@ -7,6 +7,14 @@ tests/node_modules/
 tests/.next/
 .next/
 dist/
+coverage/
+.bench/
+tmp/
 *.log
+*.pem
+*.key
+*.crx
+*.zip
+*.tsbuildinfo
+.eslintcache
 .gitleaks-report*
-

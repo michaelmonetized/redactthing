@@ -8,5 +8,8 @@
     "type": "git",
     "url": "https://github.com/michaelmonetized/redactthing"
   },
-  "keywords": ["chrome-extension", "privacy", "redact", "pii", "streaming", "email-hiding"]
+  "keywords": ["chrome-extension", "privacy", "redact", "pii", "streaming", "email-hiding"],
+  "scripts": {
+    "test": "node --test --test-isolation=none test/extension.test.mjs"
+  }
 }
