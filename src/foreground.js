@@ -11,6 +11,9 @@
   let currentOptions = { ...DEFAULT_OPTIONS };
   let observer = null;
   let isApplying = false;
+  let cachedPatterns = [];
+  let cachedHasCustomLiterals = false;
+  const DIGIT_REGEX = /\d/;
 
   function normalizeOptions(options = {}) {
     const allowedModes = new Set(['redact', 'blur', 'mask', 'hide', 'show']);
@@ -106,10 +109,29 @@
     return patterns;
   }
 
+  function rebuildPatterns() {
+    cachedPatterns = collectPatterns();
+    cachedHasCustomLiterals =
+      splitLines(currentOptions.email).length > 0 || splitLines(currentOptions.pii).length > 0;
+  }
+
+  function textMayMatch(text) {
+    if (cachedHasCustomLiterals) {
+      return true;
+    }
+
+    return text.includes('@') || DIGIT_REGEX.test(text);
+  }
+
   function findMatches(text) {
+    if (!textMayMatch(text)) {
+      return [];
+    }
+
     const matches = [];
 
-    collectPatterns().forEach(({ type, regex }) => {
+    cachedPatterns.forEach(({ type, regex }) => {
+      regex.lastIndex = 0;
       let match = regex.exec(text);
 
       while (match) {
@@ -234,6 +256,45 @@
     });
   }
 
+  function observeBody() {
+    if (observer && document.body) {
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+    }
+  }
+
+  function processRoot(root) {
+    if (!root) {
+      return;
+    }
+
+    if (root.nodeType === Node.TEXT_NODE) {
+      if (root.nodeValue && root.nodeValue.trim() && !shouldSkipNode(root)) {
+        replaceTextNode(root);
+      }
+      return;
+    }
+
+    if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_NODE) {
+      return;
+    }
+
+    if (root.nodeType === Node.ELEMENT_NODE) {
+      if (SKIP_TAGS.has(root.tagName) || root.isContentEditable) {
+        return;
+      }
+
+      if (root.closest('[data-redactthing-kind]')) {
+        return;
+      }
+    }
+
+    collectTextNodes(root).forEach(replaceTextNode);
+  }
+
   function applyRedactions() {
     if (!document.body || isApplying) {
       return;
@@ -253,25 +314,57 @@
 
       collectTextNodes(document.body).forEach(replaceTextNode);
     } finally {
-      if (observer) {
-        observer.observe(document.body, {
-          childList: true,
-          subtree: true,
-          characterData: true
-        });
-      }
+      observeBody();
+      isApplying = false;
+    }
+  }
 
+  function applyMutations(records) {
+    if (!document.body || isApplying || currentOptions.mode === 'show') {
+      return;
+    }
+
+    isApplying = true;
+    if (observer) {
+      observer.disconnect();
+    }
+
+    try {
+      const roots = [];
+      const seen = new Set();
+
+      records.forEach((record) => {
+        if (record.type === 'characterData') {
+          if (!seen.has(record.target)) {
+            seen.add(record.target);
+            roots.push(record.target);
+          }
+          return;
+        }
+
+        record.addedNodes.forEach((node) => {
+          if (!seen.has(node)) {
+            seen.add(node);
+            roots.push(node);
+          }
+        });
+      });
+
+      roots.forEach(processRoot);
+    } finally {
+      observeBody();
       isApplying = false;
     }
   }
 
   async function refreshOptionsAndApply() {
     currentOptions = await getOptions();
+    rebuildPatterns();
     applyRedactions();
   }
 
-  observer = new MutationObserver(() => {
-    applyRedactions();
+  observer = new MutationObserver((records) => {
+    applyMutations(records);
   });
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -284,6 +377,7 @@
       ...Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, value.newValue]))
     });
 
+    rebuildPatterns();
     applyRedactions();
   });
 
@@ -294,5 +388,6 @@
     }
   });
 
+  rebuildPatterns();
   refreshOptionsAndApply();
 })();
