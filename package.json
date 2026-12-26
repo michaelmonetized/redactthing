@@ -12,6 +12,8 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "test": "node --test --test-isolation=none test/extension.test.mjs",
+    "bench": "node scripts/bench.mjs",
+    "bench:browser": "node scripts/bench-chromium.mjs",
     "pack": "node scripts/pack.mjs"
   }
 }
